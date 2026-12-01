@@ -18,7 +18,7 @@
   ],
   "buildModes": [
     "SharedHostContainer",
-    "SharedHostCompiler"
+    "SharedHostContainer2"
   ],
   "githubRunner": "self-hosted,Windows,X64",
   "githubRunnerShell": "powershell",
