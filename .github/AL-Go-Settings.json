@@ -17,12 +17,11 @@
     "AuroraRetail"
   ],
   "buildModes": [
-    "SharedHostContainer",
-    "SharedHostContainer2"
+    "SharedHostContainer"
   ],
   "githubRunner": "self-hosted,Windows,X64",
   "githubRunnerShell": "powershell",
-  "cacheImageName": "",
+  "cacheImageName": "sharedhost-pruning-test",
   "cacheKeepDays": 3,
   "ConditionalSettings": [
     {
