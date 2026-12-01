@@ -3,7 +3,7 @@
   "type": "PTE",
   "templateUrl": "https://github.com/spetersenms/AL-Go@spetersen-microsoft-pte-al-go-integration",
   "generateDependencyArtifact": true,
-  "templateSha": "b730909fd352f547c77dc570bbfafb7995e612d8",
+  "templateSha": "e4ff40f93c4f3d9d08d57570a60ceec4bd0093ed",
   "enableCodeCop": true,
   "enableUICop": true,
   "rulesetFile": "../rulesets/ruleset.json",
