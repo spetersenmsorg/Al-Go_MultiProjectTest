@@ -122,3 +122,98 @@ flushing, prune shared Docker state, or remove unrelated containers.
 
 The delay does not affect modes without `SHARED_HOST_CLEANUP_TEST`. No workflow,
 Docker workload, or runner installation was started while preparing this branch.
+
+## Isolated cache-maintenance A/B validation
+
+The current settings select only `SharedHostContainer`, with
+`cacheImageName: "sharedhost-pruning-test"`, `cacheKeepDays: 3`, and
+`githubRunner: "self-hosted,Windows,X64"`. The earlier shared-host recipes
+describe alternative scenarios, not the current active mode or runner labels.
+
+The manually dispatched **CI/CD** workflow now also runs **Cache maintenance
+fixtures (powershell)** and **Cache maintenance fixtures (pwsh)** as separate
+jobs in the existing `self-hosted,Windows,X64` runner pool. Both Windows
+PowerShell 5.1 and PowerShell 7 (`pwsh`) must be available on eligible runners.
+Each checks out these immutable PR source pins:
+
+| Source | PR | Pinned commit |
+|--------|----|---------------|
+| AL-Go | [microsoft/AL-Go#2483](https://github.com/microsoft/AL-Go/pull/2483) | `spetersenms/AL-Go@f19cab3251ac844d228fa0597e5061b949e542d5` |
+| BCH | [microsoft/navcontainerhelper#4249](https://github.com/microsoft/navcontainerhelper/pull/4249) | `spetersenms/navcontainerhelper@a6ccfa882f1da16d324f1be663f6bf071d354db5` |
+
+This is how the fixture jobs use the unpublished BCH fix: source is checked out
+under `.cache-validation-sources\bch`, and the complete real
+`Flush-ContainerHelperCache` function is loaded into a private, non-exporting
+PowerShell module in that job's process. Nothing is installed into or patched in
+the runner's shared BCH module. **Normal AL-Go build jobs retain their existing
+BCH installation and action refs.** A passing fixture job does not mean the
+unpublished BCH fix was used by those normal build jobs.
+
+The harness in `.github\tests\Test-CacheMaintenance.ps1` extracts and executes
+the actual single `Flush-ContainerHelperCache` command from the pinned AL-Go
+`Actions\RunPipeline\RunPipeline.ps1`. It compares that explicit selector with
+the historical `all,exitedcontainers` call at `keepDays` 3 and 0, on independent
+real filesystem fixtures. It does not execute the rest of `RunPipeline`.
+
+The four cases assert the exact surviving file set and retained contents:
+
+| Fixture | `keepDays: 3` | `keepDays: 0` |
+|---------|---------------|---------------|
+| Artifact `LastUsed` markers and NuGet entries | Old removed, recent retained | Both removed |
+| C/AL source, extracted files, AL source, application and backup-set caches | Cleared wholesale | Cleared wholesale |
+| Compiler directories with historical selector | Old removed, recent retained | Both removed |
+| Compiler directories with actual explicit selector | Both retained | Both retained |
+| Unselected sentinel file | Retained | Retained |
+
+All Docker calls are canned mocks, including inventory, inspection, removal,
+and prune. Assertions check removal intent for expired artifact images and an
+obsolete generic image, retention of a recent artifact image at three days,
+skipping an in-use image, and the exact prune arguments (`until=72h` or no
+retention filter). The historical selector must request stopped-container
+removal; the explicit selector must not even enumerate stopped containers.
+Unexpected Docker/DockerDo calls fail the case, including errors swallowed by
+the real function.
+
+Telemetry is stubbed; the function's real mutex and filesystem logic run.
+`Remove-Item` uses the real cmdlet behind a fixture-root guard. Guarded
+enumeration rejects out-of-root paths and reparse points. The pinned function
+also has two direct `System.IO.Directory.Delete` sites, whose exact syntax is
+checked before execution; their targets come from the guarded enumeration of
+newly created fixture directories. Temporary fixtures are removed afterward.
+No real Docker pruning, stopped-container deletion, or real BCH cache access is
+performed. This validates filesystem behavior and Docker command intent, not
+Docker daemon behavior, concurrency, installation, or full pipeline integration.
+
+A fifth, nonpersisted negative control restores the original mixed-case
+`Contains` comparisons in the loaded function. The explicit-list case must
+leave all nine wholesale-cache fixtures behind and be rejected by the same
+filesystem assertion. Checked-out BCH source is never edited.
+
+After committing and pushing these changes, select **Actions > CI/CD > Run
+workflow**, choose `spetersen-microsoft-shared-host-cleanup-test`, and dispatch
+once. This branch is excluded by CI/CD's push branch filter, so pushing alone
+does not start the run. The existing workflow already supports manual dispatch;
+no new workflow needs to be added to the default branch. Existing normal build
+jobs also run during that dispatch and still need their usual runners/secrets.
+Look for four A/B passes and the negative-control pass in each fixture job.
+Each scenario prints its selector and retention value directly in the Actions
+log, with an explicit failure line and terminating error if an assertion fails.
+This preparation did not dispatch any workflow.
+
+To update the pins, read each PR's current `head.repo.full_name` and `head.sha`
+with `gh api repos/microsoft/AL-Go/pulls/2483` and
+`gh api repos/microsoft/navcontainerhelper/pulls/4249`. Review the changes, then
+update the corresponding checkout repository/full SHA in
+`.github\workflows\CICD.yaml` and the table above. Rerun both fixture shells.
+Changes to the production command shape or direct deletion sites deliberately
+require a harness review rather than silently accepting a new source layout.
+AL-Go system-file updates can overwrite this test-repository workflow addition;
+preserve or reapply the fixture job afterward, not in production templates.
+
+For local checks, use separate source checkouts at those exact SHAs and launch
+a fresh process for each shell (no Docker daemon is required):
+
+```powershell
+powershell.exe -NoProfile -File .\.github\tests\Test-CacheMaintenance.ps1 -ALGoSource C:\temp\al-go-source -BchSource C:\temp\bch-source
+pwsh.exe -NoProfile -File .\.github\tests\Test-CacheMaintenance.ps1 -ALGoSource C:\temp\al-go-source -BchSource C:\temp\bch-source
+```

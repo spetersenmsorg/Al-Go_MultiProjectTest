@@ -27,6 +27,41 @@ env:
   ALGoRepoSettings: ${{ vars.ALGoRepoSettings }}
 
 jobs:
+  CacheMaintenanceFixtures:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    name: Cache maintenance fixtures (${{ matrix.shell }})
+    steps:
+      - name: Checkout test harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout pinned AL-Go fix source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: spetersenms/AL-Go
+          ref: f19cab3251ac844d228fa0597e5061b949e542d5
+          path: .cache-validation-sources/al-go
+          persist-credentials: false
+      - name: Checkout pinned BCH fix source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: spetersenms/navcontainerhelper
+          ref: a6ccfa882f1da16d324f1be663f6bf071d354db5
+          path: .cache-validation-sources/bch
+          persist-credentials: false
+      - name: Validate isolated cache fixtures
+        shell: ${{ matrix.shell }}
+        run: |
+          .\.github\tests\Test-CacheMaintenance.ps1 `
+            -ALGoSource '.\.cache-validation-sources\al-go' `
+            -BchSource '.\.cache-validation-sources\bch'
+
   Initialization:
     needs: [ ]
     runs-on: [ windows-latest ]
