@@ -55,8 +55,16 @@ jobs:
           ref: a6ccfa882f1da16d324f1be663f6bf071d354db5
           path: .cache-validation-sources/bch
           persist-credentials: false
-      - name: Validate isolated cache fixtures
-        shell: ${{ matrix.shell }}
+      - name: Validate isolated cache fixtures (Windows PowerShell)
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: |
+          .\.github\tests\Test-CacheMaintenance.ps1 `
+            -ALGoSource '.\.cache-validation-sources\al-go' `
+            -BchSource '.\.cache-validation-sources\bch'
+      - name: Validate isolated cache fixtures (PowerShell 7)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
         run: |
           .\.github\tests\Test-CacheMaintenance.ps1 `
             -ALGoSource '.\.cache-validation-sources\al-go' `
